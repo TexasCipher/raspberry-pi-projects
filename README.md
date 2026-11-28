@@ -4,6 +4,34 @@
 
 Prerequisites: Python 3.8+ and a virtual environment.
 
+Local web development (Windows)
+-------------------------------
+
+In PowerShell, from the project directory:
+
+```powershell
+py -m venv .venv-windows
+.\.venv-windows\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python app.py
+```
+
+Open http://127.0.0.1:5000 on the same computer. The web chat currently uses
+dry-run responses; it is not connected to a cloud AI service yet. Stop the
+server with Ctrl+C.
+
+The development server binds only to loopback, disables the debugger, and
+rejects non-local peers and hostnames. State-changing API calls require the
+`X-BrainAI-Request: 1` header and reject cross-origin browser requests. Request
+bodies are limited to 10 MiB. Conversation history is stored locally in
+`chat_state.json`; keep it private and delete it when no longer needed.
+
+**Do not expose this development server to the network**, including through a
+reverse proxy or tunnel. These checks are not user authentication or encryption,
+and other programs running on the same computer can access it. Android access
+requires a separate authenticated HTTPS deployment; it is not enabled yet.
+Browser microphone access also requires a secure context (HTTPS or localhost).
+
 Recommended venv location
 -------------------------
 
