@@ -5,6 +5,8 @@ then send the transcription to /api/chat. Requires `sounddevice` and `soundfile`
 """
 import sys
 import argparse
+import os
+import tempfile
 import sounddevice as sd
 import soundfile as sf
 import requests
@@ -22,22 +24,25 @@ def record_to_wav(duration, filename, samplerate=16000):
 
 
 def main():
-    import tempfile
-    tf = tempfile.NamedTemporaryFile(suffix='.wav', delete=False)
-    fname = tf.name
-    tf.close()
-    record_to_wav(args.duration, fname)
-    print("Uploading to server for transcription...")
-    files = {'file': open(fname, 'rb')}
-    r = requests.post(args.url + '/api/transcribe', files=files)
-    if r.status_code != 200:
-        print('Transcription failed:', r.text)
-        sys.exit(1)
-    text = r.json().get('text', '')
-    print('Transcribed:', text)
-    # send to chat
-    r2 = requests.post(args.url + '/api/chat', json={'message': text, 'dry_run': True})
-    print('AI reply:', r2.json())
+    with tempfile.TemporaryDirectory() as tmpdir:
+        fname = os.path.join(tmpdir, 'recording.wav')
+        record_to_wav(args.duration, fname)
+        print("Uploading to server for transcription...")
+        headers = {'X-BrainAI-Request': '1'}
+        with open(fname, 'rb') as audio:
+            r = requests.post(args.url + '/api/transcribe', files={'file': audio},
+                              headers=headers, timeout=60)
+        if r.status_code != 200:
+            print('Transcription failed:', r.text)
+            sys.exit(1)
+        text = r.json().get('text', '')
+        print('Transcribed:', text)
+        r2 = requests.post(args.url + '/api/chat', json={'message': text, 'dry_run': True},
+                           headers=headers, timeout=60)
+        if r2.status_code != 200:
+            print('Chat failed:', r2.text)
+            sys.exit(1)
+        print('AI reply:', r2.json())
 
 if __name__ == '__main__':
     main()

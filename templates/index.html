@@ -32,17 +32,29 @@
         chat.scrollTop = chat.scrollHeight;
       }
 
+      async function post(url, body, headers = {}) {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { ...headers, 'X-BrainAI-Request': '1' },
+          body
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+        return data;
+      }
+
       send.onclick = async () => {
         const val = input.value.trim();
         if(!val) return;
         append('user', val);
         input.value='';
-        const res = await fetch('/api/chat', {
-          method: 'POST', headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({message: val, dry_run: true})
-        });
-        const j = await res.json();
-        append('ai', j.reply || '');
+        try {
+          const j = await post('/api/chat', JSON.stringify({message: val, dry_run: true}),
+            {'Content-Type': 'application/json'});
+          append('ai', j.reply);
+        } catch (e) {
+          append('ai', 'Error: ' + e.message);
+        }
       };
 
       // Audio recording helpers: capture microphone, encode WAV, and POST to /api/transcribe
@@ -135,15 +147,14 @@
         const fd = new FormData();
         fd.append('file', wav, 'recording.wav');
         append('user', '[audio message]');
-        fetch('/api/transcribe', { method: 'POST', body: fd })
-          .then(r => r.json())
+        post('/api/transcribe', fd)
           .then(async j => {
             if (j.text) {
               append('user', j.text);
               // send to chat
-              const res = await fetch('/api/chat', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({message: j.text, dry_run: true}) });
-              const out = await res.json();
-              append('ai', out.reply || '');
+              const out = await post('/api/chat', JSON.stringify({message: j.text, dry_run: true}),
+                {'Content-Type': 'application/json'});
+              append('ai', out.reply);
             } else {
               append('ai', 'Transcription failed');
             }
