@@ -48,12 +48,17 @@
         if(!val) return;
         append('user', val);
         input.value='';
+        send.disabled = true;
+        send.textContent = 'Thinking...';
         try {
-          const j = await post('/api/chat', JSON.stringify({message: val, dry_run: true}),
+          const j = await post('/api/chat', JSON.stringify({message: val, provider: 'ollama'}),
             {'Content-Type': 'application/json'});
           append('ai', j.reply);
         } catch (e) {
           append('ai', 'Error: ' + e.message);
+        } finally {
+          send.disabled = false;
+          send.textContent = 'Send';
         }
       };
 
@@ -152,7 +157,7 @@
             if (j.text) {
               append('user', j.text);
               // send to chat
-              const out = await post('/api/chat', JSON.stringify({message: j.text, dry_run: true}),
+              const out = await post('/api/chat', JSON.stringify({message: j.text, provider: 'ollama'}),
                 {'Content-Type': 'application/json'});
               append('ai', out.reply);
             } else {

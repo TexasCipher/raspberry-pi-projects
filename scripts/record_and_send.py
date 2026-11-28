@@ -37,8 +37,8 @@ def main():
             sys.exit(1)
         text = r.json().get('text', '')
         print('Transcribed:', text)
-        r2 = requests.post(args.url + '/api/chat', json={'message': text, 'dry_run': True},
-                           headers=headers, timeout=60)
+        r2 = requests.post(args.url + '/api/chat', json={'message': text, 'provider': 'ollama'},
+                           headers=headers, timeout=310)
         if r2.status_code != 200:
             print('Chat failed:', r2.text)
             sys.exit(1)

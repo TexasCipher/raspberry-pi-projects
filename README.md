@@ -7,7 +7,19 @@ Prerequisites: Python 3.8+ and a virtual environment.
 Local web development (Windows)
 -------------------------------
 
-In PowerShell, from the project directory:
+Install [Ollama for Windows](https://ollama.com/download) and start it. Then
+download the local model once in PowerShell:
+
+```powershell
+ollama pull llama3.2:3b
+```
+
+The model download requires internet and several gigabytes of disk space. Its
+speed and memory requirements depend on your computer. Once downloaded, chat
+can run locally without an API key or internet connection; Ollama must be
+running. Use the local model above, not an Ollama cloud model.
+
+From the project directory in PowerShell:
 
 ```powershell
 py -m venv .venv-windows
@@ -16,9 +28,10 @@ python -m pip install -r requirements.txt
 python app.py
 ```
 
-Open http://127.0.0.1:5000 on the same computer. The web chat currently uses
-dry-run responses; it is not connected to a cloud AI service yet. Stop the
-server with Ctrl+C.
+Open http://127.0.0.1:5000 on the same computer. The web chat sends messages
+and recent conversation history to Ollama on the same computer. Stop the
+server with Ctrl+C. If chat says it cannot reach Ollama, start Ollama; if the
+model is missing, run the `ollama pull` command above.
 
 The development server binds only to loopback, disables the debugger, and
 rejects non-local peers and hostnames. State-changing API calls require the
@@ -187,14 +200,16 @@ unzip vosk-model-small-en-us-0.15.zip
 cd ..
 ```
 
-4) Run the Flask app and record/send audio:
+4) Start Ollama and download `llama3.2:3b` as described above, then run the
+Flask app and record/send audio:
 
 ```bash
 python app.py
 ./scripts/record_and_send.py --duration 5 --url http://localhost:5000
 ```
 
-The recorded audio will be transcribed locally and the transcript sent to the chat endpoint (dry-run by default).
+The recorded audio will be transcribed locally and the transcript sent to the
+local Ollama chat endpoint.
 
 
 
