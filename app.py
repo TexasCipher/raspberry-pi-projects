@@ -1,4 +1,5 @@
 from flask import Flask, request, jsonify, render_template
+import http.client
 from io import BytesIO
 import ipaddress
 import os
@@ -54,6 +55,8 @@ def request_too_large(error):
 # Simple in-memory state with file-backed persistence
 STATE_FILE = "chat_state.json"
 state_lock = Lock()
+ollama_chat_lock = Lock()
+OLLAMA_MODEL = "llama3.2:3b"
 if os.path.exists(STATE_FILE):
     with open(STATE_FILE, "r", encoding="utf-8") as f:
         state = json.load(f)
@@ -72,6 +75,64 @@ def index():
     return render_template("index.html")
 
 
+def ollama_reply(messages):
+    connection = http.client.HTTPConnection("127.0.0.1", 11434, timeout=300)
+    try:
+        connection.request(
+            "POST", "/api/chat",
+            body=json.dumps({
+                "model": OLLAMA_MODEL,
+                "messages": messages,
+                "stream": False,
+                "options": {"num_predict": 256},
+            }),
+            headers={"Content-Type": "application/json"},
+        )
+        response = connection.getresponse()
+        if response.status == 404:
+            raise RuntimeError(f"Ollama model not found. Run: ollama pull {OLLAMA_MODEL}")
+        if response.status != 200:
+            raise RuntimeError(f"Ollama returned HTTP {response.status}; check the Ollama logs.")
+        data = json.loads(response.read())
+        text = data["message"]["content"]
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError("Empty Ollama response")
+        return text.strip()
+    finally:
+        connection.close()
+
+
+def chat_with_ollama(user):
+    with ollama_chat_lock:
+        with state_lock:
+            history = list(state.get("history", [])[-6:])
+        messages = [
+            {"role": msg["role"], "content": msg["text"]}
+            for msg in history
+            if msg.get("role") in ("user", "assistant") and isinstance(msg.get("text"), str)
+        ]
+        messages.append({"role": "user", "content": user})
+        try:
+            text = ollama_reply(messages)
+        except (OSError, TimeoutError):
+            app.logger.exception("Ollama connection failed")
+            return jsonify({"error": "Cannot reach Ollama. Start Ollama and try again."}), 503
+        except RuntimeError as error:
+            app.logger.warning("Ollama request failed: %s", error)
+            return jsonify({"error": str(error)}), 503
+        except (ValueError, KeyError, TypeError, http.client.HTTPException):
+            app.logger.exception("Invalid Ollama response")
+            return jsonify({"error": "Ollama returned an invalid response; check its logs."}), 502
+
+        with state_lock:
+            state.setdefault("history", []).extend([
+                {"role": "user", "text": user},
+                {"role": "assistant", "text": text},
+            ])
+        save_state()
+        return jsonify({"reply": text})
+
+
 @app.route("/api/chat", methods=["POST"])
 def chat():
     data = request.get_json(silent=True)
@@ -84,6 +145,12 @@ def chat():
 
     if not isinstance(user, str) or not user.strip():
         return jsonify({"error": "Message must be a non-empty string"}), 400
+
+    provider = data.get("provider")
+    if provider == "ollama":
+        return chat_with_ollama(user.strip())
+    if provider is not None:
+        return jsonify({"error": "Unknown chat provider"}), 400
 
     # Append to history
     with state_lock:
